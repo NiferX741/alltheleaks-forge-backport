@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "package": "dev.uncandango.alltheleaks.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "minVersion": "0.8",
+  "refmap": "alltheleaks.refmap.json",
+  "client": [
+    "EnderDragonRendererMixin",
+    "EnderDragonModelAccessor",
+    "MinecraftMixin"
+  ],
+  "mixins": [
+    "EntityTickListMixin",
+    "ServerPlayerMixin",
+    "ResourceLocationMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

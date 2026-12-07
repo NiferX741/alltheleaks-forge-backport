@@ -1,0 +1,147 @@
+plugins {
+    id 'java'
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.minecraftforge.gradle' version '5.1.77'
+}
+
+version = '1.1.6+1.16.5-forge'
+group = 'dev.uncandango.alltheleaks'
+archivesBaseName = 'alltheleaks'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: '1.16.5'
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                alltheleaks {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+sourceCompatibility = '1.8'
+targetCompatibility = '1.8'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.16.5-36.2.42'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+// Mojang's official mappings cannot be redistributed. ForgeGradle downloads
+// MCPConfig; this task reverses srg_to_official into the TSRG Mixin expects.
+def reobfTsrg = layout.buildDirectory.file('mappings/official_to_srg.tsrg')
+
+tasks.register('generateOfficialToSrg') {
+    dependsOn 'downloadMcpConfig'
+    outputs.file(reobfTsrg)
+    doLast {
+        def mcpDir = new File(gradle.gradleUserHomeDir, 'caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config')
+        def sources = fileTree(mcpDir) { include '1.16.5-*/srg_to_official_*.tsrg' }.files
+        if (sources.isEmpty()) {
+            throw new GradleException("srg_to_official tsrg not found under ${mcpDir}")
+        }
+        def src = sources.max { it.lastModified() }
+        def out = new StringBuilder()
+        src.eachLine('UTF-8') { line ->
+            if (!line.startsWith('\t')) {
+                if (line.startsWith('tsrg2 ')) {
+                    out.append(line).append('\n')
+                } else {
+                    def parts = line.split(' ', 2)
+                    out.append(parts.length == 2 ? "${parts[1]} ${parts[0]}\n" : "${line}\n")
+                }
+            } else {
+                def parts = line.substring(1).split(' ')
+                if (parts.length == 2) {
+                    out.append("\t${parts[1]} ${parts[0]}\n")
+                } else if (parts.length == 3) {
+                    out.append("\t${parts[2]} ${parts[1]} ${parts[0]}\n")
+                } else {
+                    out.append(line).append('\n')
+                }
+            }
+        }
+        def dest = reobfTsrg.get().asFile
+        dest.parentFile.mkdirs()
+        dest.setText(out.toString(), 'UTF-8')
+    }
+}
+
+def refmapFile = layout.buildDirectory.file('tmp/refmap/alltheleaks.refmap.json')
+
+tasks.withType(JavaCompile).configureEach {
+    dependsOn 'generateOfficialToSrg'
+    doFirst {
+        refmapFile.get().asFile.parentFile.mkdirs()
+    }
+    options.encoding = 'UTF-8'
+    sourceCompatibility = '1.8'
+    targetCompatibility = '1.8'
+    def tsrgPath = reobfTsrg.get().asFile.absolutePath.replace('\\', '/')
+    def refmapPath = refmapFile.get().asFile.absolutePath.replace('\\', '/')
+    options.compilerArgs.add("-AmappingTypes=tsrg")
+    options.compilerArgs.add("-AreobfTsrgFile=${tsrgPath}")
+    options.compilerArgs.add("-AoutRefMapFile=${refmapPath}")
+}
+
+// Mixin writes method and accessor mappings, but leaves @Shadow fields out of
+// the refmap. Production 1.16.5 still uses SRG names, so those fields are added.
+tasks.named('compileJava').configure {
+    doLast {
+        def refmap = refmapFile.get().asFile
+        def json = new groovy.json.JsonSlurper().parse(refmap)
+        def extra = [
+            'dev/uncandango/alltheleaks/mixin/EnderDragonRendererMixin': [
+                'model': 'field_229058_m_:Lnet/minecraft/client/renderer/entity/EnderDragonRenderer$EnderDragonModel;'
+            ],
+            'dev/uncandango/alltheleaks/mixin/ResourceLocationMixin': [
+                'namespace': 'field_110626_a:Ljava/lang/String;',
+                'path'     : 'field_110625_b:Ljava/lang/String;'
+            ]
+        ]
+        extra.each { cls, members ->
+            if (json.mappings[cls] == null) json.mappings[cls] = [:]
+            json.mappings[cls].putAll(members)
+            if (json.data.searge[cls] == null) json.data.searge[cls] = [:]
+            json.data.searge[cls].putAll(members)
+        }
+        refmap.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)))
+    }
+}
+
+jar {
+    from(refmapFile.get().asFile.parentFile) {
+        include 'alltheleaks.refmap.json'
+    }
+}
+
+processResources {
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+jar {
+    manifest {
+        attributes([
+            'Specification-Title'    : 'AllTheLeaks-1.16.5',
+            'Specification-Vendor'   : 'Uncandango',
+            'Specification-Version'  : version,
+            'Implementation-Title'   : 'AllTheLeaks-1.16.5',
+            'Implementation-Version' : version,
+            'Implementation-Vendor'  : 'Uncandango',
+            'MixinConfigs'           : 'alltheleaks.mixins.json'
+        ])
+    }
+}

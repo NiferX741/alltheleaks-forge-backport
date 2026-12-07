@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[36,)"
+license="MIT"
+issueTrackerURL="https://github.com/pietro-lopes/AllTheLeaks/issues"
+
+[[mods]]
+modId="alltheleaks"
+version="1.1.6+1.16.5-forge"
+displayName="All The Leaks"
+authors="Uncandango"
+description="Backport of the vanilla memory-leak fixes from AllTheLeaks 1.1.6. Third-party mod patches from 1.20.1 are not included."
+logoFile="icon.png"
+
+[[dependencies.alltheleaks]]
+    modId="forge"
+    mandatory=true
+    versionRange="[36,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.alltheleaks]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.16.5,1.17)"
+    ordering="NONE"
+    side="BOTH"
